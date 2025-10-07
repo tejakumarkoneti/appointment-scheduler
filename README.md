@@ -46,10 +46,6 @@ Download from https://github.com/UB-Mannheim/tesseract/wiki
 Add the installation path to your system PATH.
 Verify installation:
 
-5️⃣ Run the FastAPI Server
-You will see:
-🚀 Public URL: NgrokTunnel: "https://xxxx-xx-xx-xx.ngrok-free.app" -> "http://localhost8000/
-
 
 🧠 API Endpoints
 
