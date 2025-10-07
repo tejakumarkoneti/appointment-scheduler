@@ -61,6 +61,9 @@ def ocr_image_bytes(image_bytes: bytes):
         confidence = 0.0
     return raw_text, round(confidence, 2)
 
+import re
+from dateparser.search import search_dates
+
 def extract_entities(raw_text: str):
     txt = raw_text.strip()
     lower = txt.lower()
@@ -68,40 +71,44 @@ def extract_entities(raw_text: str):
     time_phrase = None
     department = None
 
-    # 1) Try dateparser search_dates (robust for phrases like "next Friday", "tomorrow", "on 25th Sep")
+    # 1️⃣ Use dateparser but validate the detected phrase (avoid 'to', 'on', etc.)
     settings = {"PREFER_DATES_FROM": "future"}
     search = search_dates(txt, settings=settings)
     parsed_dt = None
+
     if search:
-        # choose the earliest found (first)
-        date_phrase = search[0][0]
-        parsed_dt = search[0][1]
-        # If parsed dt has a time component != 00:00, extract
-        if parsed_dt.hour or parsed_dt.minute:
+        for phrase, dt in search:
+            # Filter out irrelevant short words
+            if phrase.lower() not in ["to", "on", "at", "by", "from", "of"]:
+                date_phrase = phrase
+                parsed_dt = dt
+                break
+
+        # Extract time if available
+        if parsed_dt and (parsed_dt.hour or parsed_dt.minute):
             time_phrase = parsed_dt.strftime("%I:%M%p").lstrip("0").lower()
 
-    # 2) Also look for explicit time tokens with regex (e.g., "3pm", "3:30 pm", "at 15:00")
+    # 2️⃣ Check explicit time with regex (if not found)
     if not time_phrase:
         m = re.search(r'(\b\d{1,2}(:\d{2})?\s*(am|pm)\b)', lower)
         if m:
             time_phrase = m.group(1)
 
-    # 3) Department (simple keyword lookup and simple patterns)
+    # 3️⃣ Extract department
     departments = ["dentist", "dermatology", "cardiologist", "physio", "optometrist", "dentistry"]
     for d in departments:
         if re.search(r'\b' + re.escape(d) + r'\b', lower):
             department = d
             break
-    # fallback: patterns like "book <dept>"
+
     if not department:
         m = re.search(r'book\s+([a-zA-Z]+)', lower)
         if m:
             candidate = m.group(1)
-            # if candidate is meaningful (not 'appointment' etc.)
             if candidate not in ("appointment", "meeting", "a", "an", "the"):
                 department = candidate
 
-    # entities confidence heuristics
+    # 4️⃣ Confidence heuristic
     score = 0.2
     if date_phrase or parsed_dt:
         score += 0.35
@@ -116,7 +123,9 @@ def extract_entities(raw_text: str):
         "time_phrase": time_phrase,
         "department": department
     }
+
     return entities, entities_confidence, parsed_dt
+
 
 def normalize_datetime(parsed_dt, entities, now_override: Optional[datetime] = None):
     """
